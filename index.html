@@ -143,4 +143,24 @@ let busy=false,tmpT;
 const rmTmp=()=>navigator.storage?.getDirectory?.().then(d=>d.removeEntry('export.tmp')).catch(()=>{});
 $('start').onclick=async()=>{const n=total(),type=$('fmt').value;if(busy||!n||!type)return;busy=true;audio();cancel=false;$('start').disabled=true;clearTimeout(tmpT);let lock;try{lock=await navigator.wakeLock?.request('screen')}catch{}const res=+$('res').value,fps=+$('fps').value;
  let fh,w,parts=[],chain=Promise.resolve(),tick;try{fh=await(await navigator.storage.getDirectory()).getFileHandle('export.tmp',{create:true});w=await fh.createWritable()}catch{w=null}
- const done=()=>{lock?.release().catch(()=>{});if(cancel)rmTmp();imgs.c
+ const done=()=>{lock?.release().catch(()=>{});if(cancel)rmTmp();imgs.clear();clearInterval(tick);rec=null;busy=false;$('start').disabled=false;size()};
+ const abort=m=>{cancel=true;log(m);$('eta').textContent=m;if(rec&&rec.state!=='inactive')rec.stop();pause()};
+ try{size(res);T=0;manage();sync(true);draw();const s=cv.captureStream(fps);dest.stream.getAudioTracks().forEach(t=>s.addTrack(t));
+  rec=new MediaRecorder(s,{mimeType:type,videoBitsPerSecond:res>1080?35e6:res>720?12e6:6e6});
+  rec.ondataavailable=e=>{if(!w)parts.push(e.data);else chain=chain.then(()=>w.write(e.data)).catch(()=>abort('Sem espaço ou memória para exportar.'))};
+  rec.onerror=()=>abort('O gravador falhou. Tente uma resolução menor.');
+  const t0=performance.now(),d0=draws;
+  rec.onstop=async()=>{const frames=draws-d0;try{await chain;if(cancel){await w?.abort();return}let blob;if(w){await w.close();const f=await fh.getFile();blob=f.slice(0,f.size,type)}else blob=new Blob(parts,{type});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='corta-ai.'+(type.includes('mp4')?'mp4':'webm');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);if(w)tmpT=setTimeout(rmTmp,3e5);
+    expInfo=`${((performance.now()-t0)/1000).toFixed(1)} s, ${frames} desenhos (alvo ${Math.round(n*fps)}), ${w?'disco':'RAM'}`;$('eta').textContent='Vídeo pronto e enviado para os downloads.'}catch(e){log(e);$('eta').textContent='Não foi possível salvar o vídeo.'}finally{parts=[];done()}};
+  rec.start(1000);play();mark();tick=setInterval(()=>{$('pg').value=T/n;$('eta').textContent=`${Math.round(T/n*100)}%, faltam cerca de ${Math.ceil(n-T)} s`},250)
+ }catch(e){log(e);await w?.abort();done();$('eta').textContent='Este aparelho não exporta nessa opção. Tente uma resolução menor.'}};
+let dgT,dgR,ui=0,last_d=0,longs=0;try{new PerformanceObserver(l=>longs+=l.getEntries().length).observe({entryTypes:['longtask']})}catch{}
+$('diag').onclick=()=>{const b=$('dg');b.hidden=!b.hidden;clearInterval(dgT);cancelAnimationFrame(dgR);if(b.hidden)return;ui=0;last_d=draws;const f=()=>{ui++;dgR=requestAnimationFrame(f)};f();
+ dgT=setInterval(()=>{const m=performance.memory;b.textContent=`FPS interface: ${ui}\nFPS prévia: ${draws-last_d}\nPlayers ativos/carregados: ${pool.filter(p=>!p.e.paused).length}/${pool.length}\nClipes: ${P?.clips.length??0}\nQuadro: ${drawMs.toFixed(1)} ms\nTimeline: ${tlMs.toFixed(1)} ms\nPrévia: ${cv.width}x${cv.height}\nMemória JS: ${m?(m.usedJSHeapSize/1048576).toFixed(0)+' MB':'indisponível'}\nExportação: ${expInfo||'nenhuma'}\nTravadas > 50 ms: ${longs}\nErros: ${errs.join('; ')||'nenhum'}`;ui=0;last_d=draws},1000)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&P){if(rec){cancel=true;rec.stop();$('eta').textContent='Exportação cancelada: a tela saiu do app.'}pause()}});
+let prompt_;addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt_=e;$('inst').hidden=false});$('inst').onclick=()=>prompt_.prompt();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+const o=indexedDB.open('cortaai',1);o.onupgradeneeded=()=>{o.result.createObjectStore('projects',{keyPath:'id'});o.result.createObjectStore('media',{keyPath:'id'})};
+req(o).then(d=>{db=d;rmTmp();navigator.storage?.persist?.();home()});
+</script></body></html>
