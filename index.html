@@ -163,5 +163,5 @@ let prompt_;addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 const o=indexedDB.open('cortaai',1);o.onupgradeneeded=()=>{o.result.createObjectStore('projects',{keyPath:'id'});o.result.createObjectStore('media',{keyPath:'id'})};
 req(o).then(d=>{db=d;rmTmp();navigator.storage?.persist?.();home()});
-</script><script src="home.js"></script>
+</script><script src="home.js"></script><script src="editor.js"></script>
 </body></html>
